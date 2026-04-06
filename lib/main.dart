@@ -41,16 +41,32 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController quantityController = TextEditingController();
   final TextEditingController priceController = TextEditingController();
 
+  String searchQuery = '';
+
+  void showMessage(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg)),
+    );
+  }
+
   // ➕ ADD ITEM
   void addItem() async {
     final name = nameController.text.trim();
     final quantity = int.tryParse(quantityController.text);
     final price = double.tryParse(priceController.text);
 
-    if (name.isEmpty || quantity == null || price == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter valid values')),
-      );
+    if (name.isEmpty) {
+      showMessage('Item name cannot be empty');
+      return;
+    }
+
+    if (quantity == null || quantity <= 0) {
+      showMessage('Quantity must be a positive number');
+      return;
+    }
+
+    if (price == null || price <= 0) {
+      showMessage('Price must be a positive number');
       return;
     }
 
@@ -101,10 +117,8 @@ class _HomeScreenState extends State<HomeScreen> {
               final updated = Item(
                 id: item.id,
                 name: nameCtrl.text,
-                quantity:
-                    int.tryParse(qtyCtrl.text) ?? item.quantity,
-                price:
-                    double.tryParse(priceCtrl.text) ?? item.price,
+                quantity: int.tryParse(qtyCtrl.text) ?? item.quantity,
+                price: double.tryParse(priceCtrl.text) ?? item.price,
               );
 
               await service.updateItem(updated);
@@ -120,10 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // ❌ DELETE ITEM
   void deleteItem(String id) async {
     await service.deleteItem(id);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Item deleted')),
-    );
+    showMessage('Item deleted');
   }
 
   @override
@@ -141,30 +152,41 @@ class _HomeScreenState extends State<HomeScreen> {
 
       body: Column(
         children: [
-          // ➕ INPUT FORM
+          // 🔍 SEARCH BAR
           Padding(
             padding: const EdgeInsets.all(10),
+            child: TextField(
+              decoration: const InputDecoration(
+                labelText: 'Search items',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (value) {
+                setState(() {
+                  searchQuery = value.toLowerCase();
+                });
+              },
+            ),
+          ),
+
+          // ➕ INPUT FORM
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Column(
               children: [
                 TextField(
                   controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Item Name',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Item Name'),
                 ),
                 TextField(
                   controller: quantityController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Quantity',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Quantity'),
                 ),
                 TextField(
                   controller: priceController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Price',
-                  ),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Price'),
                 ),
                 const SizedBox(height: 10),
                 ElevatedButton(
@@ -175,6 +197,30 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
+          // ⭐ TOTAL VALUE
+          StreamBuilder<List<Item>>(
+            stream: service.streamItems(),
+            builder: (context, snapshot) {
+              final items = snapshot.data ?? [];
+
+              double total = 0;
+              for (var item in items) {
+                total += item.price * item.quantity;
+              }
+
+              return Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(
+                  'Total Value: \$${total.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              );
+            },
+          ),
+
           // 📋 LIST
           Expanded(
             child: StreamBuilder<List<Item>>(
@@ -182,26 +228,30 @@ class _HomeScreenState extends State<HomeScreen> {
               builder: (context, snapshot) {
                 if (snapshot.connectionState ==
                     ConnectionState.waiting) {
-                  return const Center(
-                      child: CircularProgressIndicator());
+                  return const Center(child: CircularProgressIndicator());
                 }
 
                 if (snapshot.hasError) {
-                  return Center(
-                      child: Text('Error: ${snapshot.error}'));
+                  return Center(child: Text('Error: ${snapshot.error}'));
                 }
 
                 final items = snapshot.data ?? [];
 
-                if (items.isEmpty) {
-                  return const Center(
-                      child: Text('No items yet.'));
+                // 🔍 FILTER
+                final filteredItems = items.where((item) {
+                  return item.name
+                      .toLowerCase()
+                      .contains(searchQuery);
+                }).toList();
+
+                if (filteredItems.isEmpty) {
+                  return const Center(child: Text('No matching items.'));
                 }
 
                 return ListView.builder(
-                  itemCount: items.length,
+                  itemCount: filteredItems.length,
                   itemBuilder: (context, index) {
-                    final item = items[index];
+                    final item = filteredItems[index];
 
                     return Card(
                       margin: const EdgeInsets.symmetric(
@@ -213,10 +263,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               fontWeight: FontWeight.bold),
                         ),
                         subtitle: Text(
-                          'Qty: ${item.quantity} | \$${item.price}',
+                          'Qty: ${item.quantity} | \$${item.price.toStringAsFixed(2)}',
                         ),
-
-                        // 🔥 BUTTONS
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
