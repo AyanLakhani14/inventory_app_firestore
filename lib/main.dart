@@ -41,13 +41,12 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController quantityController = TextEditingController();
   final TextEditingController priceController = TextEditingController();
 
-  // ➕ ADD ITEM FUNCTION
+  // ➕ ADD ITEM
   void addItem() async {
     final name = nameController.text.trim();
     final quantity = int.tryParse(quantityController.text);
     final price = double.tryParse(priceController.text);
 
-    // ✅ VALIDATION
     if (name.isEmpty || quantity == null || price == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter valid values')),
@@ -63,10 +62,68 @@ class _HomeScreenState extends State<HomeScreen> {
 
     await service.addItem(item);
 
-    // Clear fields
     nameController.clear();
     quantityController.clear();
     priceController.clear();
+  }
+
+  // ✏️ EDIT ITEM
+  void editItem(Item item) {
+    final nameCtrl = TextEditingController(text: item.name);
+    final qtyCtrl = TextEditingController(text: item.quantity.toString());
+    final priceCtrl = TextEditingController(text: item.price.toString());
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Edit Item'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl),
+            TextField(
+              controller: qtyCtrl,
+              keyboardType: TextInputType.number,
+            ),
+            TextField(
+              controller: priceCtrl,
+              keyboardType: TextInputType.number,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final updated = Item(
+                id: item.id,
+                name: nameCtrl.text,
+                quantity:
+                    int.tryParse(qtyCtrl.text) ?? item.quantity,
+                price:
+                    double.tryParse(priceCtrl.text) ?? item.price,
+              );
+
+              await service.updateItem(updated);
+              Navigator.pop(context);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ❌ DELETE ITEM
+  void deleteItem(String id) async {
+    await service.deleteItem(id);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Item deleted')),
+    );
   }
 
   @override
@@ -84,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       body: Column(
         children: [
-          // 🔥 INPUT FORM
+          // ➕ INPUT FORM
           Padding(
             padding: const EdgeInsets.all(10),
             child: Column(
@@ -110,7 +167,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 ElevatedButton(
                   onPressed: addItem,
                   child: const Text('Add Item'),
@@ -119,23 +175,27 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // 🔥 LIST (REAL-TIME)
+          // 📋 LIST
           Expanded(
             child: StreamBuilder<List<Item>>(
               stream: service.streamItems(),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const Center(
+                      child: CircularProgressIndicator());
                 }
 
                 if (snapshot.hasError) {
-                  return Center(child: Text('Error: ${snapshot.error}'));
+                  return Center(
+                      child: Text('Error: ${snapshot.error}'));
                 }
 
                 final items = snapshot.data ?? [];
 
                 if (items.isEmpty) {
-                  return const Center(child: Text('No items yet.'));
+                  return const Center(
+                      child: Text('No items yet.'));
                 }
 
                 return ListView.builder(
@@ -143,10 +203,36 @@ class _HomeScreenState extends State<HomeScreen> {
                   itemBuilder: (context, index) {
                     final item = items[index];
 
-                    return ListTile(
-                      title: Text(item.name),
-                      subtitle: Text(
-                        'Qty: ${item.quantity} | \$${item.price}',
+                    return Card(
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      child: ListTile(
+                        title: Text(
+                          item.name,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          'Qty: ${item.quantity} | \$${item.price}',
+                        ),
+
+                        // 🔥 BUTTONS
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit,
+                                  color: Colors.blue),
+                              onPressed: () => editItem(item),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete,
+                                  color: Colors.red),
+                              onPressed: () =>
+                                  deleteItem(item.id!),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },
