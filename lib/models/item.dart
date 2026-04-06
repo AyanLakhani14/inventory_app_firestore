@@ -11,7 +11,7 @@ class Item {
     required this.price,
   });
 
-  // Convert Item → Map (for Firestore)
+  // 🔄 Convert Item → Firestore Map
   Map<String, dynamic> toMap() {
     return {
       'name': name,
@@ -20,13 +20,13 @@ class Item {
     };
   }
 
-  // Convert Firestore → Item
+  // 🔄 Convert Firestore → Item (FIXED)
   factory Item.fromMap(String id, Map<String, dynamic> map) {
     return Item(
       id: id,
       name: map['name'] ?? '',
-      quantity: map['quantity'] ?? 0,
-      price: (map['price'] ?? 0).toDouble(),
+      quantity: (map['quantity'] as num).toInt(),   // ✅ FIX
+      price: (map['price'] as num).toDouble(),      // ✅ FIX
     );
   }
 }
